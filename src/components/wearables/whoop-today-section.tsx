@@ -19,7 +19,7 @@ import { useAuthStore } from "@/stores/auth-store";
 
 export function WhoopTodaySection() {
   const user = useAuthStore((s) => s.user);
-  const { whoopConnected, data, loading, error } = useWhoopData();
+  const { whoopConnected, data, loading, error } = useWhoopData({ allowDemo: false });
   const days = data ? allWhoopDays(data) : [];
   const recoverySeries = sparklineValues(days, "recovery", 14);
   const latest = data?.latest;

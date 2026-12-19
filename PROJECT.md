@@ -44,7 +44,7 @@ Personal longitudinal health intelligence platform.
 - [x] Interventions CRUD (medications, supplements, dosage, start month)
 - [x] Intervention markers on timeline (violet dots)
 - [x] Auth sessions + WHOOP OAuth routes (`/login`, `/wearables`, `.env.example`)
-- [ ] WHOOP data sync + recovery on timeline
+- [x] WHOOP data sync + recovery on timeline (`/api/whoop/data`, `/api/whoop/sync`, recovery band)
 - [ ] Multi-marker overlay chart on shared axis
 
 ## Run locally
@@ -89,6 +89,8 @@ src/
     navigation.ts     # Sidebar nav config
   stores/
     health-store.ts   # Persisted biomarkers + sessions
+    whoop-store.ts    # Persisted WHOOP snapshots + sync metadata
+  lib/whoop/          # OAuth-backed sync, mappers, timeline recovery helpers
   components/upload/  # Dropzone, progress, review workflow
   types/health.ts     # Core TypeScript models
 ```
