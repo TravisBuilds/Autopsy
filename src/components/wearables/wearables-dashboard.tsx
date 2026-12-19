@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Link2, Watch } from "lucide-react";
@@ -10,59 +10,73 @@ import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import { useWhoopData } from "@/hooks/use-whoop-data";
 
+function whoopQueryMessage(whoopParam: string | null, whoopDetail: string | null): string | null {
+  if (whoopParam === "setup") {
+    return "Add WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET to your environment to enable OAuth.";
+  }
+  if (whoopParam === "error") {
+    if (whoopDetail === "invalid_scope") {
+      return "WHOOP rejected the requested scopes. Enable matching scopes in the WHOOP Developer Dashboard, or set WHOOP_SCOPES in .env.local.";
+    }
+    if (
+      whoopDetail?.includes("token_exchange") &&
+      whoopDetail.includes("Client authentication failed")
+    ) {
+      return "WHOOP token exchange failed. Confirm WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET match the dashboard exactly.";
+    }
+    return whoopDetail
+      ? `WHOOP connection failed: ${whoopDetail}`
+      : "WHOOP authorization failed. Try connecting again.";
+  }
+  return null;
+}
+
 export function WearablesDashboard() {
   const searchParams = useSearchParams();
   const user = useAuthStore((s) => s.user);
   const whoopConnected = useAuthStore((s) => s.whoopConnected);
   const setWhoopStatus = useAuthStore((s) => s.setWhoopStatus);
-  const { data, reload } = useWhoopData();
+  const { data, reload, demo } = useWhoopData();
 
-  const [message, setMessage] = useState<string | null>(null);
+  const [disconnectNotice, setDisconnectNotice] = useState<string | null>(null);
   const whoopParam = searchParams.get("whoop");
   const whoopDetail = searchParams.get("message");
   const connected = whoopConnected || Boolean(data?.connected);
-  const hasHistory = (data?.daysOnRecord ?? 0) > 0;
+  const hasHistory = !demo && (data?.daysOnRecord ?? 0) > 0;
+
+  const oauthMessage = useMemo(
+    () => whoopQueryMessage(whoopParam, whoopDetail),
+    [whoopParam, whoopDetail]
+  );
+  const message = disconnectNotice ?? oauthMessage;
 
   useEffect(() => {
+    let cancelled = false;
     fetch("/api/auth/session")
       .then((r) => r.json())
       .then((session) => {
+        if (cancelled) return;
         setWhoopStatus(session.whoop?.connected ?? false, session.whoop?.expiresAt ?? null);
       })
       .catch(() => {});
 
-    if (whoopParam === "connected") {
-      setMessage(null);
-      setWhoopStatus(true);
-      void reload();
-    } else if (whoopParam === "setup") {
-      setMessage("Add WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET to your environment to enable OAuth.");
-    } else if (whoopParam === "error") {
-      if (whoopDetail === "invalid_scope") {
-        setMessage(
-          "WHOOP rejected the requested scopes. Enable matching scopes in the WHOOP Developer Dashboard, or set WHOOP_SCOPES in .env.local."
-        );
-      } else if (
-        whoopDetail?.includes("token_exchange") &&
-        whoopDetail.includes("Client authentication failed")
-      ) {
-        setMessage(
-          "WHOOP token exchange failed. Confirm WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET match the dashboard exactly."
-        );
-      } else {
-        setMessage(
-          whoopDetail
-            ? `WHOOP connection failed: ${whoopDetail}`
-            : "WHOOP authorization failed. Try connecting again."
-        );
-      }
-    }
-  }, [whoopParam, whoopDetail, setWhoopStatus, reload]);
+    return () => {
+      cancelled = true;
+    };
+  }, [setWhoopStatus]);
+
+  useEffect(() => {
+    if (whoopParam !== "connected") return;
+    setWhoopStatus(true);
+    void reload();
+  }, [whoopParam, setWhoopStatus, reload]);
 
   const handleDisconnectWhoop = async () => {
     await fetch("/api/auth/whoop/disconnect", { method: "POST" });
     setWhoopStatus(false, null);
-    setMessage("WHOOP disconnected. Your history stays saved — reconnect anytime to pull new days.");
+    setDisconnectNotice(
+      "WHOOP disconnected. Your history stays saved — reconnect anytime to pull new days."
+    );
     void reload();
   };
 
@@ -77,7 +91,8 @@ export function WearablesDashboard() {
             <div>
               <h2 className="text-sm font-medium">WHOOP</h2>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                Daily recovery stays on your account. Sign in to update — disconnect does not erase history.
+                Daily recovery stays on your account. Sign in to update — disconnect does not erase
+                history.
               </p>
             </div>
           </div>
@@ -103,7 +118,9 @@ export function WearablesDashboard() {
 
         {!user && (
           <div className="mt-4">
-            <p className="text-sm text-muted-foreground">Sign in to connect WHOOP and keep a permanent history.</p>
+            <p className="text-sm text-muted-foreground">
+              Sign in to connect WHOOP and keep a permanent history.
+            </p>
             <Link
               href="/login?next=/wearables"
               className={cn(buttonVariants({ size: "sm" }), "mt-4 bg-teal-600 text-white hover:bg-teal-500")}
@@ -134,7 +151,16 @@ export function WearablesDashboard() {
         )}
       </section>
 
-      {user && (connected || hasHistory || data) && <WhoopDataPanel />}
+      {demo && !connected && (
+        <p className="rounded-lg border border-sky-500/15 bg-sky-500/5 px-3 py-2 text-xs text-sky-100/90">
+          Showing labeled demo recovery metrics. Connect WHOOP (and set{" "}
+          <code className="text-sky-300/90">WHOOP_CLIENT_ID</code> /{" "}
+          <code className="text-sky-300/90">WHOOP_CLIENT_SECRET</code>) to sync your own history onto
+          Wearables and the timeline.
+        </p>
+      )}
+
+      {(connected || hasHistory || demo || data) && <WhoopDataPanel />}
 
       {!connected && process.env.NODE_ENV === "development" && (
         <section className="rounded-xl border border-dashed border-white/10 bg-card/20 p-4 text-xs text-muted-foreground">

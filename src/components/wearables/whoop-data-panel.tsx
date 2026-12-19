@@ -119,7 +119,7 @@ function WhoopLatestHero({
 }
 
 export function WhoopDataPanel() {
-  const { data, loading, error, reload } = useWhoopData();
+  const { data, loading, error, reload, demo } = useWhoopData();
 
   if (loading && !data) {
     return (
@@ -171,7 +171,7 @@ export function WhoopDataPanel() {
             </p>
           )}
         </div>
-        {data.connected && (
+        {data.connected && !demo && (
           <Button
             variant="ghost"
             size="sm"
@@ -184,6 +184,10 @@ export function WhoopDataPanel() {
           </Button>
         )}
       </div>
+
+      {demo && (
+        <p className="text-[10px] uppercase tracking-[0.16em] text-sky-400/80">Demo preview</p>
+      )}
 
       {data.daysOnRecord > 0 && (
         <div className="grid gap-3 sm:grid-cols-3">
